@@ -5,6 +5,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -16,6 +17,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -28,6 +30,9 @@ import com.music.zenith.R
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.music.zenith.data.settings.AppSettings
 import com.music.zenith.data.settings.AccentColor
 import com.music.zenith.data.settings.AppFont
 
@@ -252,6 +257,28 @@ fun ZenithTheme(
             LocalTextSelectionColors provides selection,
             content = content,
         )
+    }
+}
+
+/**
+ * Gives [content] the text colours its page needs. A release page painted in its
+ * cover's own colour needs dark text on a light cover and light text on a dark
+ * one, whichever theme the app is in. A null [lightPage] leaves the theme alone.
+ *
+ * Always wraps [content], so a cover finishing loading never rebuilds the page.
+ */
+@Composable
+fun CoverPageTheme(lightPage: Boolean?, content: @Composable () -> Unit) {
+    val accent by AppSettings.accentColor.collectAsStateWithLifecycle()
+    val current = MaterialTheme.colorScheme
+    val currentLight = current.background.luminance() > 0.5f
+    val opposite = remember(currentLight, accent) {
+        (if (currentLight) DarkColors else LightColors).withAccent(accent, dark = currentLight)
+    }
+    val flip = lightPage != null && lightPage != currentLight
+    val contentColor = if (flip) opposite.onBackground else LocalContentColor.current
+    MaterialTheme(colorScheme = if (flip) opposite else current) {
+        CompositionLocalProvider(LocalContentColor provides contentColor, content = content)
     }
 }
 

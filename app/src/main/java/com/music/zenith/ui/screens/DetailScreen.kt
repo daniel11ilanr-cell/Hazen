@@ -1,5 +1,8 @@
 package com.music.zenith.ui.screens
 
+import com.music.zenith.ui.theme.CoverPageTheme
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
 import com.music.zenith.ui.components.trackArtSize
 import android.os.Build
 import android.content.Context
@@ -541,6 +544,8 @@ fun DetailScreen(
     val isLikedPage = page.isLikedMusic()
     val likedCovers = if (isLikedPage) rememberLikedCovers(page.browseId, songs) else emptyList()
     val likedTint = if (isLikedPage) rememberMostPlayedTint(likedCovers, LIKED_COLORS) else null
+    // An album page is painted in exactly its cover's colour.
+    val usesCoverColor = page.type == BrowseType.ALBUM && page.isAlbumHero()
     val palette = rememberArtworkPalette(
         // Folder perangkat (Local, Downloads, Cached) tidak punya sampul sendiri:
         // warnanya diambil dari cover lagu pertama, sama dengan hero, supaya
@@ -553,10 +558,13 @@ fun DetailScreen(
         },
         keyColors = appleArt?.keyColors() ?: page.mix?.let { mixKeyColors(it) }
             ?: likedTint?.let { com.music.zenith.ui.theme.ArtworkKeyColors(background = it[1], accent = it[2]) },
+        exactCover = usesCoverColor,
     )
     // Fade atas/bawah di level app memakai warna yang sama dengan halaman ini.
     if (isLikedPage) {
         SideEffect { PageChromeTint.set(page.browseId, palette.background) }
+    } else if (usesCoverColor) {
+        SideEffect { PageChromeTint.setCover(page.browseId, palette.background, palette.lightCover) }
     }
     // Apple tidak punya art untuk artis ini: foto header YouTube dan warna halaman
     // dititipkan ke Song Info supaya salinannya bisa dipakai preview web.
@@ -749,6 +757,10 @@ fun DetailScreen(
         }
     }
 
+    // A light cover needs dark text on its page, and a dark one light text,
+    // whichever theme the app is in.
+    CoverPageTheme(lightPage = palette.lightCover) {
+    CompositionLocalProvider(LocalPageVeil provides if (palette.lightCover == true) Color.Black else Color.White) {
     AnimatedContent(
         targetState = activeShelf,
         transitionSpec = {
@@ -884,7 +896,8 @@ fun DetailScreen(
                         subscription = page.subscription?.takeIf { onToggleSubscription != null },
                         onToggleSubscription = onToggleSubscription,
                         bottomSpace = 22.dp,
-                        playColor = signature?.takeIf { it.framed }?.accent?.let { Color(it) }
+                        pageColor = palette.wash,
+                        tintColor = signature?.takeIf { it.framed }?.accent?.let { Color(it) }
                             ?: appleArt?.keyColor?.let { Color(it) },
                     )
                     }
@@ -1243,6 +1256,8 @@ fun DetailScreen(
     )
 }
 }
+    }
+    }
 }
 
 /**
@@ -1467,25 +1482,36 @@ private fun ReleaseHeader(
         Spacer(Modifier.height(20.dp))
         var logoShown by remember(albumLogo?.imageUrl) { mutableStateOf(false) }
         var logoFailed by remember(albumLogo?.imageUrl) { mutableStateOf(false) }
-        val titleLogo = albumLogo.takeIf { isCatalogAlbum && !logoFailed }
+        // On a light cover only a vector logo is used, since it takes the text
+        // colour: a white picture logo would disappear into the page.
+        val titleLogo = albumLogo.takeIf {
+            isCatalogAlbum && !logoFailed && (palette.lightCover != true || it?.format == "svg")
+        }
         var logoColor by remember(albumLogo?.imageUrl, albumLogo?.accent) {
             mutableStateOf(albumLogo?.let { logoInkOf(it) })
         }
-        // White until the logo's colour is read, and wherever there is no logo.
+        // The logo's colour fills the buttons, unless it would be lost against a
+        // page that is now painted in the cover's own colour.
+        val buttonInk = logoColor?.takeIf { ink ->
+            titleLogo != null &&
+                (palette.lightCover == null || contrastRatio(ink, palette.background) >= MIN_BUTTON_CONTRAST)
+        }
+        // White until the logo's colour is read, and wherever there is no logo;
+        // black on a light cover.
         val playColor by animateColorAsState(
             // Slightly paler than the logo's ink so the buttons don't glare.
-            targetValue = logoColor?.takeIf { titleLogo != null }
+            targetValue = buttonInk
                 ?.let { ink ->
                     // A manual colour from the web is used exactly as set.
-                    if (albumLogo?.accent != null) ink
+                    if (albumLogo?.accent != null || palette.lightCover == true) ink
                     else androidx.compose.ui.graphics.lerp(ink, Color(0xFFD8D8D8), 0.25f)
                 }
-                ?: Color.White,
+                ?: if (palette.lightCover == true) Color.Black else Color.White,
             animationSpec = tween(260),
             label = "albumPlayColor",
         )
         // Ikon tombol samping mengikuti warna logo; null berarti warna bawaan.
-        val sideTint = playColor.takeIf { logoColor != null && titleLogo != null }
+        val sideTint = playColor.takeIf { buttonInk != null }
         Box(contentAlignment = Alignment.Center) {
             if (titleLogo != null) {
                 AlbumTitleLogo(
@@ -2508,8 +2534,10 @@ private fun ActionRow(
     /** The artist header's subscribe state, or null where it isn't offered. */
     subscription: SubscriptionState? = null,
     onToggleSubscription: (() -> Unit)? = null,
-    /** Apple's fill for the Play circle; null leaves it white. */
-    playColor: Color? = null,
+    /** The artist page's own background colour, which also fills the Play circle. */
+    pageColor: Color,
+    /** Apple's accent for the three icons; null or too dark leaves the default. */
+    tintColor: Color? = null,
 ) {
     Row(
         modifier = Modifier
@@ -2525,14 +2553,17 @@ private fun ActionRow(
             onClick = onShuffle,
             haptic = Haptic.Resume,
             size = ARTIST_SIDE_BUTTON,
-            tint = playColor,
+            tint = tintColor,
         )
 
         PlayCircle(
             onClick = onPlay,
             size = ARTIST_PLAY_BUTTON,
             iconScale = ARTIST_PLAY_ICON_SCALE,
-            containerColor = playColor ?: Color.White,
+            containerColor = pageColor,
+            // The same rule [CircleIconButton] applies to its two neighbours.
+            iconColor = tintColor?.takeIf { it.luminance() >= 0.03f }
+                ?: MaterialTheme.colorScheme.onSurface,
         )
 
         if (subscription != null) {
@@ -2545,7 +2576,7 @@ private fun ActionRow(
                 haptic = if (subscription.subscribed) Haptic.ToggleOff else Haptic.ToggleOn,
                 size = ARTIST_SIDE_BUTTON,
                 iconScale = 0.56f,
-                tint = playColor,
+                tint = tintColor,
             )
         } else {
             CircleIconButton(
@@ -2555,7 +2586,7 @@ private fun ActionRow(
                 size = ARTIST_SIDE_BUTTON,
                 enabled = false,
                 iconScale = 0.56f,
-                tint = playColor,
+                tint = tintColor,
             )
         }
     }
@@ -2588,6 +2619,7 @@ private fun ActionPill(
         fillColor.luminance() > 0.3f -> Color.Black
         else -> Color.White
     }
+    val veil = LocalPageVeil.current
     // Label mengecil bertahap bila tidak muat (font sistem besar, pil sempit).
     var fontScale by remember(label) { mutableFloatStateOf(1f) }
     Row(
@@ -2600,9 +2632,9 @@ private fun ActionPill(
                     Modifier.background(fillColor)
                 } else {
                     Modifier
-                        .background(Color.White.copy(alpha = LIGHT_FILL_ALPHA), CircleShape)
+                        .background(veil.copy(alpha = LIGHT_FILL_ALPHA), CircleShape)
                         .liquidGlassRim(CircleShape)
-                        .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA), CircleShape)
+                        .border(1.dp, veil.copy(alpha = TOP_RELEASE_EDGE_ALPHA), CircleShape)
                 },
             )
             .clickable {
@@ -2632,8 +2664,9 @@ private fun ActionPill(
 }
 
 /**
- * The artist page's Play: a filled circle with the triangle punched out of it,
- * so the page shows through, as Apple's does.
+ * The artist page's Play: a circle filled with the page's own colour, the
+ * triangle drawn on it, and the same hairline edge as the two buttons beside it
+ * so it still reads as a button.
  */
 @Composable
 private fun PlayCircle(
@@ -2641,6 +2674,7 @@ private fun PlayCircle(
     size: Dp,
     iconScale: Float,
     containerColor: Color,
+    iconColor: Color,
 ) {
     val haptics = rememberHaptics()
     val description = stringResource(R.string.play)
@@ -2649,15 +2683,14 @@ private fun PlayCircle(
             .glassJelly()
             .size(size)
             .clip(CircleShape)
+            .background(containerColor, CircleShape)
+            .liquidGlassRim(CircleShape)
+            .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA), CircleShape)
             .clickable {
                 haptics.play(Haptic.Resume)
                 onClick()
             }
-            // Offscreen so the clear below cuts the circle drawn under it,
-            // not whatever the page has behind.
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .drawWithContent {
-                drawCircle(containerColor)
+            .drawBehind {
                 val box = this.size.minDimension * iconScale
                 val unit = box / 24f
                 val origin = Offset((this.size.width - box) / 2f, (this.size.height - box) / 2f)
@@ -2667,17 +2700,16 @@ private fun PlayCircle(
                     lineTo(origin.x + 6.8f * unit, origin.y + 19.2f * unit)
                     close()
                 }
-                drawPath(triangle, Color.Black, blendMode = BlendMode.Clear)
+                drawPath(triangle, iconColor)
                 // The same round-joined pen the icon is drawn with.
                 drawPath(
                     triangle,
-                    Color.Black,
+                    iconColor,
                     style = androidx.compose.ui.graphics.drawscope.Stroke(
                         width = 2f * unit,
                         cap = androidx.compose.ui.graphics.StrokeCap.Round,
                         join = androidx.compose.ui.graphics.StrokeJoin.Round,
                     ),
-                    blendMode = BlendMode.Clear,
                 )
             }
             .semantics { contentDescription = description },
@@ -2708,17 +2740,18 @@ private fun CircleIconButton(
     tint: Color? = null,
 ) {
     val haptics = rememberHaptics()
+    val veil = LocalPageVeil.current
     Box(
         modifier = Modifier
             .then(if (enabled) Modifier.glassJelly() else Modifier)
             .size(size)
             .alpha(if (enabled) 1f else DISABLED_ACTION_ALPHA)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = LIGHT_FILL_ALPHA), CircleShape)
+            .background(veil.copy(alpha = LIGHT_FILL_ALPHA), CircleShape)
             // The glass rim the floating bars wear, with Liquid Glass on. Rim
             // only: over the page's flat tint a blurred fill would look the same.
             .liquidGlassRim(CircleShape)
-            .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA), CircleShape)
+            .border(1.dp, veil.copy(alpha = TOP_RELEASE_EDGE_ALPHA), CircleShape)
             .clickable(enabled = enabled) {
                 haptics.play(haptic)
                 onClick()
@@ -3377,6 +3410,18 @@ private val TOP_RELEASE_TITLE_LINE_HEIGHT = 22.sp
 
 /** The white veil under Apple-style containers and their buttons. */
 private const val LIGHT_FILL_ALPHA = 0.07f
+
+/** The colour of the buttons' veil and edge: black on a page painted in a light cover colour. */
+private val LocalPageVeil = compositionLocalOf { Color.White }
+
+/** How far a logo's colour must stand off a cover-coloured page to fill its buttons. */
+private const val MIN_BUTTON_CONTRAST = 1.6f
+
+private fun contrastRatio(a: Color, b: Color): Float {
+    val first = a.luminance() + 0.05f
+    val second = b.luminance() + 0.05f
+    return maxOf(first, second) / minOf(first, second)
+}
 /** A side button this user can't use — a guest's Add or Subscribe. */
 private const val DISABLED_ACTION_ALPHA = 0.38f
 

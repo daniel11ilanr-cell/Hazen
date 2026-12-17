@@ -16,4 +16,17 @@ object PageChromeTint {
     }
 
     fun of(pageId: String): Color? = tints[pageId]
+
+    private val lightCovers = mutableStateMapOf<String, Boolean>()
+
+    /**
+     * For a page painted in its cover's colour: [light] says whether the bars over
+     * it need dark icons, and is null until the cover has been read.
+     */
+    fun setCover(pageId: String, color: Color, light: Boolean?) {
+        set(pageId, color)
+        if (light != null && lightCovers[pageId] != light) lightCovers[pageId] = light
+    }
+
+    fun isLightCover(pageId: String): Boolean? = lightCovers[pageId]
 }

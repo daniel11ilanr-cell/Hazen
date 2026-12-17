@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.lerp
 import coil3.compose.LocalPlatformContext
 import com.music.zenith.ui.graphics.ColorUtils
 import com.music.zenith.ui.graphics.forPixelAccess
@@ -73,6 +74,11 @@ data class ArtworkPalette(
      * picture and the page colour arrive on the same frame.
      */
     val ready: Boolean = true,
+    /**
+     * Set only for a page painted in the cover's own colour, once that has been
+     * read: true where the colour is light enough to need dark text.
+     */
+    val lightCover: Boolean? = null,
 )
 
 /**
@@ -108,6 +114,11 @@ fun rememberArtworkPalette(
      */
     artPx: Int = CARD_ART_PX,
     keyColors: ArtworkKeyColors? = null,
+    /**
+     * Paints the page in exactly the cover's background colour, as an album page
+     * does, instead of a shade derived for the app's theme.
+     */
+    exactCover: Boolean = false,
 ): ArtworkPalette {
     val scheme = MaterialTheme.colorScheme
     val reduceAnimation by PlayerPlatform.host.settings.reduceAnimation.collectAsStateWithLifecycle()
@@ -120,7 +131,7 @@ fun rememberArtworkPalette(
     // front of a surface that could already be right.
     val knownUpFront = remember(imageUrl) { decoded != null }
 
-    val target = seed?.toPalette(dark) ?: ArtworkPalette(
+    val target = seed?.let { if (exactCover) it.toCoverPalette() else it.toPalette(dark) } ?: ArtworkPalette(
         background = scheme.background,
         wash = scheme.background,
         elevated = scheme.surfaceVariant,
@@ -146,6 +157,8 @@ fun rememberArtworkPalette(
         ).value,
         divider = animateColorAsState(target.divider, spec, label = "tintDivider").value,
         ready = keyColors != null || decoded != null || imageUrl == null,
+        // Not animated: text polarity follows where the colour is going.
+        lightCover = target.lightCover,
     )
 }
 
@@ -263,6 +276,8 @@ private data class Seed(
     val edge: Color,
     val topBandLuminance: Float,
     val rim: ArtworkRim? = null,
+    /** The cover's own background colour, untouched. See [coverColor]. */
+    val cover: Color = edge,
 )
 
 private fun seedOf(bitmap: ImageBitmap): Seed? {
@@ -294,6 +309,7 @@ private fun seedOf(bitmap: ImageBitmap): Seed? {
         edge = bitmap.bottomEdgeColor(),
         topBandLuminance = bitmap.topBandRelativeLuminance(),
         rim = bitmap.rimColors(),
+        cover = bitmap.coverColor(),
     )
 }
 
@@ -307,6 +323,31 @@ private fun ArtworkKeyColors.toSeed() = Seed(
     edge = background,
     topBandLuminance = relativeLuminance(background.toArgb()),
 )
+
+/**
+ * A page in exactly the cover's colour. Text is black on a light cover and white
+ * on a dark one, whatever the app's theme, so it stays readable on any sleeve.
+ */
+private fun Seed.toCoverPalette(): ArtworkPalette {
+    val light = relativeLuminance(cover.toArgb()) > LIGHT_COVER_LUMINANCE
+    val ink = if (light) Color.Black else Color.White
+    return ArtworkPalette(
+        background = cover,
+        wash = cover,
+        elevated = lerp(cover, ink, 0.10f),
+        accent = vibrant.withHsl(
+            saturation = { adaptedArtworkSaturation(it, minimum = 0.55f, maximum = 1f) },
+            lightness = { if (light) it.coerceIn(0.18f, 0.30f) else it.coerceIn(0.70f, 0.86f) },
+        ),
+        onBackground = ink,
+        onBackgroundVariant = lerp(cover, ink, 0.78f),
+        divider = ink.copy(alpha = 0.14f),
+        lightCover = light,
+    )
+}
+
+/** Relative luminance above which black text reads better on a cover's colour. */
+private const val LIGHT_COVER_LUMINANCE = 0.25f
 
 private const val SWATCH_COUNT = 24
 
@@ -341,6 +382,66 @@ private fun ImageBitmap.bottomEdgeColor(): Color {
 
 /** How much of the artwork's height the edge colour is read from. */
 private const val EDGE_BAND = 0.18f
+
+/**
+ * The colour of the cover's background: the colour most of it is, with its outer
+ * edge counted [COVER_EDGE_WEIGHT] times, so the sky or backdrop around a subject
+ * wins over the subject. Shades within [COVER_SHADE_DISTANCE] of each other count
+ * as one colour, so a gradient is not split into many small ones.
+ */
+private fun ImageBitmap.coverColor(): Color {
+    val w = width
+    val h = height
+    val pixels = IntArray(w * h)
+    readPixels(pixels, startX = 0, startY = 0, width = w, height = h)
+    val edgeX = (w * COVER_EDGE).toInt().coerceAtLeast(1)
+    val edgeY = (h * COVER_EDGE).toInt().coerceAtLeast(1)
+
+    // Sums of weight, red, green and blue for each 4-bit-per-channel bin.
+    val bins = HashMap<Int, LongArray>()
+    for (y in 0 until h) {
+        for (x in 0 until w) {
+            val pixel = pixels[y * w + x]
+            val red = (pixel shr 16) and 0xFF
+            val green = (pixel shr 8) and 0xFF
+            val blue = pixel and 0xFF
+            val onEdge = x < edgeX || x >= w - edgeX || y < edgeY || y >= h - edgeY
+            val weight = if (onEdge) COVER_EDGE_WEIGHT else 1L
+            val key = ((red shr 4) shl 8) or ((green shr 4) shl 4) or (blue shr 4)
+            val bin = bins.getOrPut(key) { LongArray(4) }
+            bin[0] += weight
+            bin[1] += red * weight
+            bin[2] += green * weight
+            bin[3] += blue * weight
+        }
+    }
+
+    val sorted = bins.values.sortedByDescending { it[0] }
+    fun shadesOf(center: LongArray): List<LongArray> = sorted.filter { other ->
+        var distance = 0L
+        for (channel in 1..3) {
+            val difference = other[channel] / other[0] - center[channel] / center[0]
+            distance += difference * difference
+        }
+        distance <= COVER_SHADE_DISTANCE * COVER_SHADE_DISTANCE
+    }
+
+    val best = sorted.take(COVER_CANDIDATES).maxBy { candidate -> shadesOf(candidate).sumOf { it[0] } }
+    val shades = shadesOf(best)
+    val total = shades.sumOf { it[0] }
+    fun mean(channel: Int): Int = ((shades.sumOf { it[channel] } + total / 2) / total).toInt()
+    return Color(red = mean(1), green = mean(2), blue = mean(3))
+}
+
+/** How deep into each side of the cover counts as its edge. */
+private const val COVER_EDGE = 0.08f
+
+private const val COVER_EDGE_WEIGHT = 3L
+
+/** RGB distance, out of 255 a channel, within which two shades are one colour. */
+private const val COVER_SHADE_DISTANCE = 40L
+
+private const val COVER_CANDIDATES = 48
 
 /**
  * Warna rim tipis di tepi cover player, dibaca dari sudut cover itu sendiri:

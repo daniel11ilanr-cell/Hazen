@@ -395,6 +395,7 @@ import com.music.zenith.ui.theme.ZenithTheme
 import com.music.zenith.ui.theme.rememberArtworkPalette
 import com.music.zenith.data.canvas.AppleArtistArtRepository
 import com.music.zenith.data.canvas.keyColors
+import com.music.zenith.ui.theme.CoverPageTheme
 import com.music.zenith.ui.theme.SystemBarIcons
 import com.music.zenith.ui.utils.rememberIosOverscrollFactory
 import com.music.zenith.ui.performance.resolvePerformanceRefreshRate
@@ -1107,6 +1108,10 @@ private fun ZenithApp(
     }
     /** The release page on screen, or null when a route or a tab is. */
     val detail = topDetail?.takeIf { visibleEntry == null }
+    // Non-null while an album page painted in its cover's colour is on screen, so
+    // the bars over it take dark icons on a light cover and light ones on a dark one.
+    val coverPageIsLight = detail?.takeIf { it.type == BrowseType.ALBUM }
+        ?.let { PageChromeTint.isLightCover(it.browseId) }
     // The reorder list lives on its playlist's page; leaving that page by any
     // route — Back, a tab, another page over it — puts the list away with it.
     LaunchedEffect(detail?.browseId) {
@@ -1114,7 +1119,8 @@ private fun ZenithApp(
     }
 
     SystemBarIcons(
-        dark = !darkTheme && !showNowPlaying && route != AppRoute.Replay && replayStory == null && !onboardingVisible,
+        dark = (coverPageIsLight ?: !darkTheme) && !showNowPlaying && route != AppRoute.Replay &&
+            replayStory == null && !onboardingVisible,
     )
 
     val homeState by viewModel.home.collectAsStateWithLifecycle()
@@ -2833,6 +2839,7 @@ private fun ZenithApp(
                 (folderPage.songs as? UiState.Success)?.data?.firstOrNull { it.thumbnailUrl != null }?.thumbnailUrl
             },
         keyColors = detailApple?.keyColors() ?: topDetail?.mix?.let { mixKeyColors(it) },
+        exactCover = topDetail?.type == BrowseType.ALBUM && topDetail.mix == null,
     )
 
     // One set of numbers for the cards, the page, the stories and the shared
@@ -4384,7 +4391,7 @@ private fun ZenithApp(
                         detail.type == BrowseType.PLAYLIST ||
                         detail.type == BrowseType.ARTIST) &&
                     !isLocalDetail
-                val chromePageColor = if (isDetailVisible) {
+                val chromePageColor = if (isDetailVisible || coverPageIsLight != null) {
                     detail?.let { PageChromeTint.of(it.browseId) } ?: detailPalette.background
                 } else {
                     MaterialTheme.colorScheme.background
@@ -4504,6 +4511,7 @@ private fun ZenithApp(
                 val homeLogoHalf = with(androidx.compose.ui.platform.LocalDensity.current) {
                     (MaterialTheme.typography.displayLarge.fontSize * 0.9f).toDp()
                 } / 2
+                CoverPageTheme(lightPage = coverPageIsLight) {
                 FrostedTopBar(
                     title = when (route) {
                         AppRoute.Spotify -> stringResource(R.string.spotify)
@@ -4942,6 +4950,7 @@ private fun ZenithApp(
                         }
                     },
                 )
+                }
 
                 // Drawn before the bars so their own glass reads on top of it.
                 BottomFadeScrim(

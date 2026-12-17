@@ -794,14 +794,24 @@ internal fun PlayerActionRow(
                     .align(Alignment.CenterEnd)
                     .offset { IntOffset(-(closeIn.toPx() * compactness.value).roundToInt(), 0) },
             ) {
+                // The unlit queue glyph takes the same colour dodge as Lyrics and
+                // AirPlay. The dodge has to wrap the layer the badge is cut out of:
+                // inside it, the glyph would be dodged into an empty layer and
+                // come out plain grey.
+                val dodgeQueue = rememberVibrantControls() && !queueOpen
                 Box(
                     modifier = Modifier
-                        .graphicsLayer {
-                            compositingStrategy = CompositingStrategy.Offscreen
-                            // Layer luar harus ikut Plus, kalau tidak glyph di dalamnya
-                            // dikomposit biasa dan efeknya hilang.
-                            blendMode = BlendMode.Plus
-                        }
+                        .then(
+                            if (dodgeQueue) {
+                                Modifier.vibrantChrome()
+                            } else {
+                                // Layer luar harus ikut Plus, kalau tidak glyph di dalamnya
+                                // dikomposit biasa dan efeknya hilang.
+                                Modifier.plusLighter()
+                            },
+                        )
+                        // Its own layer, so the cut-out below erases only the glyph.
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                         .drawWithContent {
                             drawContent()
                             val v = badgeVisibility
@@ -830,6 +840,7 @@ internal fun PlayerActionRow(
                         onClick = onToggleQueue,
                         highlighted = queueOpen,
                         haptic = if (queueOpen) Haptic.Tap else Haptic.Expand,
+                        ownBlend = !dodgeQueue,
                     )
                 }
                 QueueModeBadges(
@@ -864,6 +875,7 @@ internal fun CircleGlyph(
 ) {
     val haptics = rememberHaptics()
     val ringColor = LocalPlayerTint.current
+    val vibrant = rememberVibrantControls()
     val pop = remember { Animatable(1f) }
     val tilt = remember { Animatable(0f) }
     val burst = remember { Animatable(0f) }
@@ -910,6 +922,9 @@ internal fun CircleGlyph(
                     )
                 }
             }
+            // Coloured from the cover as the Lyrics and AirPlay glyphs are. Below
+            // the burst ring in the chain, so only the glyph takes the blend.
+            .then(if (vibrant) Modifier.vibrantChrome() else Modifier.plusLighter())
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -927,7 +942,7 @@ internal fun CircleGlyph(
             Icon(
                 imageVector = glyph,
                 contentDescription = contentDescription,
-                tint = LocalPlayerTint.current,
+                tint = if (vibrant) VibrantGlyphInk else Color.White.copy(alpha = 0.45f),
                 modifier = Modifier
                     .size(26.dp)
                     .graphicsLayer {
@@ -1436,9 +1451,12 @@ private fun QueueModeBadges(
     modifier: Modifier = Modifier,
 ) {
     if (visibility <= 0.001f) return
-    val tint = LocalPlayerTint.current
+    val vibrant = rememberVibrantControls()
+    val tint = if (vibrant) VibrantGlyphInk else LocalPlayerTint.current
     Row(
         modifier = modifier
+            // Outside the fading layer below, as the dodge requires.
+            .then(if (vibrant) Modifier.vibrantChrome() else Modifier)
             .graphicsLayer {
                 alpha = visibility
                 scaleX = 0.6f + 0.4f * visibility
@@ -1489,6 +1507,8 @@ private fun BottomGlyph(
     tapWindowMs: Long = 0L,
     /** Draws the glyph in this colour, at full strength, instead of the player tint. */
     tintOverride: Color? = null,
+    /** False where the caller already applies the unlit glyph's blend around it. */
+    ownBlend: Boolean = true,
 ) {
     val haptics = rememberHaptics()
     val vibrant = rememberVibrantControls()
@@ -1525,6 +1545,8 @@ private fun BottomGlyph(
                                 blendMode = BlendMode.SrcOut,
                             )
                         }
+                } else if (!ownBlend) {
+                    Modifier
                 } else if (vibrant) {
                     Modifier.vibrantChrome()
                 } else {
