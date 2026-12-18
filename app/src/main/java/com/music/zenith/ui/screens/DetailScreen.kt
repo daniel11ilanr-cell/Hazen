@@ -544,8 +544,10 @@ fun DetailScreen(
     val isLikedPage = page.isLikedMusic()
     val likedCovers = if (isLikedPage) rememberLikedCovers(page.browseId, songs) else emptyList()
     val likedTint = if (isLikedPage) rememberMostPlayedTint(likedCovers, LIKED_COLORS) else null
-    // An album page is painted in exactly its cover's colour.
-    val usesCoverColor = page.type == BrowseType.ALBUM && page.isAlbumHero()
+    // An album or playlist page is painted in exactly its cover's colour. A
+    // playlist's gallery photo arrives as the page's thumbnail, so it is read
+    // the same way and the page follows it when the cover is replaced.
+    val usesCoverColor = page.isAlbumHero()
     val palette = rememberArtworkPalette(
         // Folder perangkat (Local, Downloads, Cached) tidak punya sampul sendiri:
         // warnanya diambil dari cover lagu pertama, sama dengan hero, supaya
@@ -1776,6 +1778,7 @@ private fun DetailSearchField(
         }
     }
 
+    val veil = LocalPageVeil.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1788,9 +1791,9 @@ private fun DetailSearchField(
             // a light fill, the glass rim the floating bars have, and the
             // bright top edge. Rim only, since over the page's flat tint a
             // blurred fill would look the same.
-            .background(Color.White.copy(alpha = LIGHT_FILL_ALPHA), CircleShape)
+            .background(veil.copy(alpha = LIGHT_FILL_ALPHA), CircleShape)
             .liquidGlassRim(CircleShape)
-            .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA), CircleShape)
+            .border(1.dp, veil.copy(alpha = TOP_RELEASE_EDGE_ALPHA), CircleShape)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -3862,8 +3865,11 @@ private fun FolderCoverHero(
     }
 }
 
-/** Album dan playlist: cover full-bleed sampai di bawah bar, seperti halaman folder perangkat. */
-private fun DetailPage.isAlbumHero(): Boolean =
+/**
+ * Album dan playlist: cover full-bleed sampai di bawah bar, seperti halaman folder perangkat.
+ * Halaman ini juga dicat dengan warna cover itu sendiri.
+ */
+internal fun DetailPage.isAlbumHero(): Boolean =
     (type == BrowseType.ALBUM || type == BrowseType.PLAYLIST) && mix == null && covers.isEmpty() &&
         !isFolderCover() && !isLikedMusic()
 

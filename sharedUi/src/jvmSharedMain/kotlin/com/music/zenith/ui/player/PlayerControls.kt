@@ -435,6 +435,15 @@ private const val BADGE_SIZE_BUMP = 0.5f
 internal val LocalPlayerTint = compositionLocalOf { Color.White }
 
 /**
+ * The colour lyrics not yet sung are set in, in place of a dimmed white: the
+ * player's own backdrop colour, lifted until it reads as text — see
+ * [com.music.zenith.ui.theme.rememberLyricTint]. Null until the sleeve has been
+ * read, and while a Spotify Canvas fills the screen, which leaves the lyrics
+ * white and dimmed as before.
+ */
+internal val LocalLyricTint = compositionLocalOf<Color?> { null }
+
+/**
  * The quality badge between the timestamps — "Lossless", "Hi-Res", a loading
  * shimmer while a lossless source is still being looked for.
  */

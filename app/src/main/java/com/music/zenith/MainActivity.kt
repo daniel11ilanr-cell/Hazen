@@ -395,6 +395,7 @@ import com.music.zenith.ui.theme.ZenithTheme
 import com.music.zenith.ui.theme.rememberArtworkPalette
 import com.music.zenith.data.canvas.AppleArtistArtRepository
 import com.music.zenith.data.canvas.keyColors
+import com.music.zenith.ui.screens.isAlbumHero
 import com.music.zenith.ui.theme.CoverPageTheme
 import com.music.zenith.ui.theme.SystemBarIcons
 import com.music.zenith.ui.utils.rememberIosOverscrollFactory
@@ -1110,7 +1111,7 @@ private fun ZenithApp(
     val detail = topDetail?.takeIf { visibleEntry == null }
     // Non-null while an album page painted in its cover's colour is on screen, so
     // the bars over it take dark icons on a light cover and light ones on a dark one.
-    val coverPageIsLight = detail?.takeIf { it.type == BrowseType.ALBUM }
+    val coverPageIsLight = detail?.takeIf { it.isAlbumHero() }
         ?.let { PageChromeTint.isLightCover(it.browseId) }
     // The reorder list lives on its playlist's page; leaving that page by any
     // route — Back, a tab, another page over it — puts the list away with it.
@@ -2839,7 +2840,7 @@ private fun ZenithApp(
                 (folderPage.songs as? UiState.Success)?.data?.firstOrNull { it.thumbnailUrl != null }?.thumbnailUrl
             },
         keyColors = detailApple?.keyColors() ?: topDetail?.mix?.let { mixKeyColors(it) },
-        exactCover = topDetail?.type == BrowseType.ALBUM && topDetail.mix == null,
+        exactCover = topDetail?.isAlbumHero() == true,
     )
 
     // One set of numbers for the cards, the page, the stories and the shared

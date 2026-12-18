@@ -224,6 +224,13 @@ private const val UNSUNG_ALPHA = 0.45f
 private const val UNSUNG_ALPHA_STRIP = 0.55f
 
 /**
+ * How strongly the part of a line not yet sung is drawn when it is set in the
+ * sleeve's own colour ([LocalLyricTint]). That colour is the dimming already, so
+ * it is held at nearly full strength rather than faded as white is.
+ */
+private const val LYRIC_TINT_ALPHA = 0.95f
+
+/**
  * The bloom behind the line being sung, at its very strongest.
  *
  * Kept well under half strength: the halo is drawn from the same white as the
@@ -912,6 +919,12 @@ private fun SweptLyricLine(
     translationProgress: State<Float>? = null,
     /** What the words are set in — see [PanelVoice] for which lines differ. */
     color: Color = Color.White,
+    /**
+     * What the part not yet sung is set in, when that is not [color] dimmed: the
+     * sleeve's own colour, so the words ahead of the highlight glow with the
+     * backdrop instead of greying out. The sung part stays [color].
+     */
+    dimColor: Color? = null,
 ) {
     var layout by remember(line) { mutableStateOf<TextLayoutResult?>(null) }
 
@@ -1021,7 +1034,7 @@ private fun SweptLyricLine(
         Text(
             text = line.text,
             style = style,
-            color = color.copy(alpha = dimAlpha),
+            color = (dimColor ?: color).copy(alpha = dimAlpha),
             maxLines = maxLines,
             overflow = overflow,
             onTextLayout = { layout = it },
@@ -3108,16 +3121,23 @@ private fun PanelVoice(
     // (see [LocalPlayerTint]). Faded across the handover rather than cut, so a
     // line warms to white as it is reached and cools as it is left. Lyrics
     // with no timing have no line being sung, and stay white throughout.
+    //
+    // Where the sleeve has a colour to give, that is its full-strength colour
+    // rather than the pale tint, and it also sets the part of the playing line
+    // that is still to come: see [LocalLyricTint].
+    val lyricTint = LocalLyricTint.current
     val color by animateColorAsState(
-        targetValue = if (isActive || !synced) Color.White else LocalPlayerTint.current,
+        targetValue = if (isActive || !synced) Color.White else lyricTint ?: LocalPlayerTint.current,
         label = "lyricLineColor",
     )
+    // The tint is the dimming already, so it is not faded on top of that.
+    val unsungAlpha = if (lyricTint != null) LYRIC_TINT_ALPHA else UNSUNG_ALPHA
     val motionLine = LocalMotionLyricLine.current
     val liquidFlow by PlayerSettings.liquidFlow.collectAsStateWithLifecycle()
     if (motionLine != null && rise && liquidFlow && line.isWordSynced && line.timingSource == null) {
         // Efek Motion: huruf naik, membesar, dan bloom mengikuti kepala karaoke.
         val motionTail by animateFloatAsState(
-            targetValue = if (sung) 1f else UNSUNG_ALPHA,
+            targetValue = if (sung) 1f else unsungAlpha,
             label = "motionTail",
         )
         Box(
@@ -3132,7 +3152,7 @@ private fun PanelVoice(
                 line,
                 { clock.longValue },
                 lyricStyle,
-                color.copy(alpha = motionTail),
+                (lyricTint ?: color).copy(alpha = motionTail),
                 color,
                 Modifier,
             )
@@ -3148,7 +3168,7 @@ private fun PanelVoice(
         // popped up to meet the rest of it in a single frame. Animating the
         // tail instead lets a finished line close up as it dims away.
         val tail by animateFloatAsState(
-            targetValue = if (sung) 1f else UNSUNG_ALPHA,
+            targetValue = if (sung) 1f else unsungAlpha,
             label = "lyricTail",
         )
         SweptLyricLine(
@@ -3165,6 +3185,7 @@ private fun PanelVoice(
             laneLocked = laneLocked,
             translationProgress = translationProgress,
             color = color,
+            dimColor = lyricTint,
         )
     } else if (line.isWordSynced) {
         // Browsing: keep the sweep so sung lines stay fully lit and unsung
@@ -3172,7 +3193,7 @@ private fun PanelVoice(
         // a browsing aid.  Non-active lines get the same dim tail as when we
         // are not browsing; the active line stays at full brightness.
         val tail by animateFloatAsState(
-            targetValue = if (sung) 1f else UNSUNG_ALPHA,
+            targetValue = if (sung) 1f else unsungAlpha,
             label = "lyricTail",
         )
         SweptLyricLine(
@@ -3188,6 +3209,7 @@ private fun PanelVoice(
             laneLocked = laneLocked,
             translationProgress = translationProgress,
             color = color,
+            dimColor = lyricTint,
         )
     } else {
         // No word timings, so there is no sweep to light the words as they are
@@ -3200,7 +3222,7 @@ private fun PanelVoice(
         // yet" looks like, or changing provider changes the panel rather than
         // the words. Lyrics with no timing at all are all "now", and stay lit.
         val lit by animateFloatAsState(
-            targetValue = if (!synced || sung || isActive) 1f else UNSUNG_ALPHA,
+            targetValue = if (!synced || sung || isActive) 1f else unsungAlpha,
             label = "lyricLit",
         )
         var layout by remember(line.text) { mutableStateOf<TextLayoutResult?>(null) }
@@ -3568,11 +3590,13 @@ private fun CurrentLyricLine(
                 }
             }
             if (swept != null) {
+                val stripTint = LocalLyricTint.current
                 SweptLyricLine(
                     line = swept,
                     clock = clock,
                     style = voiceStyle(stripStyle, text, alignEnd = false, laneLocked = false),
-                    dimAlpha = UNSUNG_ALPHA_STRIP,
+                    dimAlpha = if (stripTint != null) LYRIC_TINT_ALPHA else UNSUNG_ALPHA_STRIP,
+                    dimColor = stripTint,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     rise = false,

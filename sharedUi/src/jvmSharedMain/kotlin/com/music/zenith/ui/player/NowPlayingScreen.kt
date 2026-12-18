@@ -21,6 +21,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.Animatable
 import com.music.zenith.ui.theme.rememberPlayerRim
+import com.music.zenith.ui.theme.rememberLyricTint
 import com.music.zenith.ui.theme.rememberPlayerTint
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.channels.Channel
@@ -1271,6 +1272,8 @@ fun NowPlayingScreen(
     // already made. Plain white until it is known, and for a sleeve with no
     // colour to give.
     val artworkTint = rememberPlayerTint(remoteArt, ART_PX) ?: Color.White
+    // What the lyrics not yet sung are set in: the sleeve's colour at full strength.
+    val lyricSleeveTint = rememberLyricTint(remoteArt, ART_PX)
 
     // Media-player convention: the player always owns light status icons. The
     // top treatment below, rather than a window-flag flip per cover, provides
@@ -3088,6 +3091,8 @@ fun NowPlayingScreen(
         tint = playerTint,
         frost = frost,
         live = liveBackdropOn,
+        // No sleeve colour to echo while a Spotify Canvas is the backdrop.
+        lyricTint = if (spotifyCanvasPresentation) null else lyricSleeveTint,
         // Not the host's ⋯ menu: that takes its own still, of everything.
         overlayOpen = { overlayOpen.value && !currentMenuOpen() },
         qualityDetail = qualityDetail,

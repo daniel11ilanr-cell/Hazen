@@ -76,6 +76,8 @@ internal fun FrostedPlayerFrame(
     tint: Color,
     frost: PlayerFrost?,
     live: Boolean,
+    /** What lyrics not yet sung are set in; null leaves them white and dimmed. */
+    lyricTint: Color? = null,
     /** Read off composition, so a panel opening recomposes nothing here. */
     overlayOpen: () -> Boolean,
     /** What the quality badge and its card share; null where there is no card. */
@@ -99,6 +101,7 @@ internal fun FrostedPlayerFrame(
     }
     CompositionLocalProvider(
         LocalPlayerTint provides tint,
+        LocalLyricTint provides lyricTint,
         LocalQualityDetail provides qualityDetail,
     ) {
         Box(modifier.fillMaxSize().recordPopupOrigin()) {

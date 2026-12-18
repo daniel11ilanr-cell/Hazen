@@ -204,6 +204,39 @@ fun rememberArtworkPanelColor(imageUrl: String?, artPx: Int = CARD_ART_PX): Colo
     return remember(seed) { seed?.toPalette(dark = true)?.background }
 }
 
+/**
+ * The colour the lyrics not yet sung are set in: the colour of the player's own
+ * backdrop, lifted until it reads as text against it. Apple Music draws them
+ * this way, so over a crimson backdrop they are a hot pink, over a muted brown
+ * one a soft peach, and over a grey one a plain grey: whatever the backdrop is,
+ * only lighter, rather than a dimmed white.
+ *
+ * Taken from the cover's average because the backdrop is the cover blurred
+ * beyond recognition, which is what its average is. Not [rememberPlayerTint],
+ * which starts from the cover's strongest swatch and has to read as pale
+ * secondary text; this one has to sit on the backdrop's own colour.
+ *
+ * Null only until the cover has been read, which leaves the lyrics white and
+ * dimmed meanwhile.
+ */
+@Composable
+fun rememberLyricTint(imageUrl: String?, artPx: Int = CARD_ART_PX): Color? {
+    val seed = rememberArtworkSeed(imageUrl, artPx)
+    return remember(seed) { seed?.lyricTint() }
+}
+
+private fun Seed.lyricTint(): Color = average.withHsl(
+    // The backdrop's own strength, nudged up for the colour an average loses.
+    saturation = { adaptedArtworkSaturation(it * LYRIC_TINT_SATURATION_GAIN, minimum = 0.28f, maximum = 1f) },
+    // Always lighter than the backdrop it sits on, or the words sink into it.
+    lightness = { maxOf(LYRIC_TINT_LIGHTNESS, it + LYRIC_TINT_LIFT).coerceAtMost(LYRIC_TINT_MAX_LIGHTNESS) },
+)
+
+private const val LYRIC_TINT_LIGHTNESS = 0.68f
+private const val LYRIC_TINT_LIFT = 0.14f
+private const val LYRIC_TINT_MAX_LIGHTNESS = 0.86f
+private const val LYRIC_TINT_SATURATION_GAIN = 1.25f
+
 private fun Seed.playerTint(): Color? {
     val source = listOf(dominant, vibrant).firstOrNull { it.chroma() >= TINT_MIN_CHROMA } ?: return null
     // Much nearer white than an album page's secondary line: the player's
@@ -278,6 +311,11 @@ private data class Seed(
     val rim: ArtworkRim? = null,
     /** The cover's own background colour, untouched. See [coverColor]. */
     val cover: Color = edge,
+    /**
+     * The colour of the whole cover averaged out: what the player's blurred
+     * backdrop comes to, and so what text set against it should take its colour from.
+     */
+    val average: Color = dominant,
 )
 
 private fun seedOf(bitmap: ImageBitmap): Seed? {
@@ -310,6 +348,7 @@ private fun seedOf(bitmap: ImageBitmap): Seed? {
         topBandLuminance = bitmap.topBandRelativeLuminance(),
         rim = bitmap.rimColors(),
         cover = bitmap.coverColor(),
+        average = bitmap.averageColor(),
     )
 }
 
@@ -378,6 +417,24 @@ private fun ImageBitmap.bottomEdgeColor(): Color {
         green = (green / count).toInt(),
         blue = (blue / count).toInt(),
     )
+}
+
+/** The mean colour of every pixel: roughly what a heavy blur of the cover turns into. */
+private fun ImageBitmap.averageColor(): Color {
+    val w = width
+    val h = height
+    val pixels = IntArray(w * h)
+    readPixels(pixels, startX = 0, startY = 0, width = w, height = h)
+    var red = 0L
+    var green = 0L
+    var blue = 0L
+    for (pixel in pixels) {
+        red += (pixel shr 16) and 0xFF
+        green += (pixel shr 8) and 0xFF
+        blue += pixel and 0xFF
+    }
+    val count = pixels.size.toLong().coerceAtLeast(1L)
+    return Color(red = (red / count).toInt(), green = (green / count).toInt(), blue = (blue / count).toInt())
 }
 
 /** How much of the artwork's height the edge colour is read from. */
