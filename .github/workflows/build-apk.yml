@@ -1,5 +1,5 @@
 
-name: Build Hazen Debug APK
+name: Build Hazen Release APK
 
 on:
   push:
@@ -39,10 +39,36 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build Prod Debug APK
+      - name: Prepare release signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_BASE64"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > hazen-release.jks
+
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          properties = {
+              "storeFile": "hazen-release.jks",
+              "storePassword": os.environ["KEYSTORE_PASSWORD"],
+              "keyAlias": os.environ["KEY_ALIAS"],
+              "keyPassword": os.environ["KEY_PASSWORD"],
+          }
+
+          Path("keystore.properties").write_text(
+              "".join(f"{key}={value}\n" for key, value in properties.items())
+          )
+          PY
+
+      - name: Build Prod Release APK
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleProdDebug \
+          ./gradlew :app:assembleProdRelease \
             --stacktrace \
             --parallel \
             -Dorg.gradle.jvmargs="-Xmx5g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
@@ -50,10 +76,10 @@ jobs:
       - name: Show generated APK
         run: find app/build/outputs/apk -type f -name "*.apk"
 
-      - name: Upload Debug APK
+      - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: Hazen-Prod-Debug-APK
+          name: Hazen-Prod-Release-APK
           path: app/build/outputs/apk/**/*.apk
           if-no-files-found: error
           retention-days: 14
