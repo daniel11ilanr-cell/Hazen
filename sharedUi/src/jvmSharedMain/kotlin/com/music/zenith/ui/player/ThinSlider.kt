@@ -99,11 +99,9 @@ fun ThinSlider(
     idleHeight: Dp = 7.dp,
     activeHeight: Dp = 12.dp,
     /**
-     * The height of the invisible touch target the bar sits in. Defaults to the bar's thickest
-     * plus room for a finger; a caller whose row has a fixed height passes it, so a thicker bar
-     * does not make the row taller.
+     * Height of the invisible touch target. Null defaults to activeHeight + 22.dp.
      */
-    touchHeight: Dp = activeHeight + 22.dp,
+    touchHeight: Dp? = null,
     activeColor: Color = Color.White.copy(alpha = 0.92f),
     inactiveColor: Color = Color.White.copy(alpha = 0.26f),
     /** Halfway between the two track colours: visible against unplayed, invisible under played. */
@@ -120,14 +118,23 @@ fun ThinSlider(
     vibrant: Boolean = false,
     /** Warna isi saat jari menekan (Apple Music: #F0FFFFFF). Null = tetap [activeColor]. */
     pressedActiveColor: Color? = null,
+    /** Nilai mengikuti jari lewat spring dan bar melebar sedikit dengan pantulan saat ditekan. */
+    fluid: Boolean = false,
 ) {
     var dragging by remember { mutableStateOf(false) }
+    val fluidValue by animateFloatAsState(
+        targetValue = value,
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
+        label = "sliderFluidValue",
+    )
+
     val height by animateDpAsState(
         targetValue = if (dragging) activeHeight else idleHeight,
         // Stiff enough to answer the touch at once; a slow spring made a quick
         // tap lift its finger before the bar had finished thickening.
         animationSpec = spring(
-            dampingRatio = 0.65f,
+            // Mode fluid: tinggi sedikit memantul saat ditekan/dilepas, tanpa keluar dari batas bar.
+            dampingRatio = if (fluid) 0.55f else 0.65f,
             stiffness = Spring.StiffnessMedium,
         ),
         label = "sliderHeight",
@@ -175,7 +182,7 @@ fun ThinSlider(
         modifier = modifier
             .fillMaxWidth()
             // Generous invisible touch target — the visible bar is only ~7dp.
-            .height(touchHeight)
+.height(touchHeight ?: (activeHeight + 22.dp))
             .then(
                 when {
                     vibrant -> Modifier.vibrantChrome()
@@ -262,7 +269,7 @@ fun ThinSlider(
             // brightest on each beat, easing down between them over the unplayed
             // track colour. A drag in progress always shows the finger.
             val cover = if (dragging) 0f else mixPulse?.cover ?: 0f
-            val base = value.coerceIn(0f, 1f)
+            val base = (if (fluid) fluidValue else value).coerceIn(0f, 1f)
             val fraction = base + (1f - base) * cover
             // Scaled by [fillFactor]: retracted to nothing while the sheen
             // runs (two white signals on one bar would read as progress

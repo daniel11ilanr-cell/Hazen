@@ -645,7 +645,9 @@ private fun LibrarySectionHeader(
     ) {
         Column(Modifier.weight(1f)) {
             Row(
-                modifier = if (onShowAll != null) Modifier.clickable(onClick = onShowAll) else Modifier,
+                modifier = Modifier.then(
+                    if (onShowAll != null) Modifier.clickable(onClick = onShowAll) else Modifier,
+                ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val titleStyle = MaterialTheme.typography.titleLarge

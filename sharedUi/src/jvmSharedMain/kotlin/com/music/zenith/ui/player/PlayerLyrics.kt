@@ -97,7 +97,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
@@ -1480,7 +1479,6 @@ private fun ContentDrawScope.sweepTo(
 
     for (visualLine in 0 until layout.lineCount) {
         val lineStart = layout.getLineStart(visualLine)
-        val lineEndVisible = layout.getLineEnd(visualLine, visibleEnd = true)
         val lineEndAll = layout.getLineEnd(visualLine, visibleEnd = false)
 
         // Lines whose character-range start is past the sweep boundary have
@@ -1596,8 +1594,6 @@ internal fun Modifier.lyricsGlassDisc(
     hazeState: HazeState? = null,
 ): Modifier {
     val pressed by interaction.collectIsPressedAsState()
-    val reduceBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val blurred = hazeState != null && !reduceBlur
     val press by animateFloatAsState(
         targetValue = if (pressed) 0.9f else 1f,
         animationSpec = tween(durationMillis = 140),
