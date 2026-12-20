@@ -1,5 +1,6 @@
 package com.music.zenith.ui.screens
 
+import com.music.zenith.ui.components.SectionChevron
 import com.music.zenith.data.model.HOME_SLOT_MOODS
 import com.music.zenith.data.model.HOME_SLOT_TOP_PICKS
 import com.music.zenith.data.model.HomeLayout
@@ -1229,9 +1230,10 @@ private const val MUSIC_TO_FONT = 0.88f
 /**
  * Shared by the home feed, Explore and Library so headings line up across tabs.
  *
- * [onShowAll] is only ever set on Library, whose rows stop at five cards
- * rather than running the shelf's whole length — see [LibraryGridShelf].
- * Home and Explore never pass it, so their heading is unchanged.
+ * Where [onShowAll] is set, a ">" follows the title and the title opens the
+ * full list, as in Apple Music: Library, whose rows stop at five cards rather
+ * than running the shelf's whole length (see [LibraryGridShelf]), and Find Your
+ * Mood. Elsewhere the heading is just its title.
  */
 @Composable
 internal fun SectionHeader(title: String, subtitle: String = "", onShowAll: (() -> Unit)? = null) {
@@ -1244,13 +1246,28 @@ internal fun SectionHeader(title: String, subtitle: String = "", onShowAll: (() 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(
-                text = displayTitle,
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                modifier = if (onShowAll != null) Modifier.clickable(onClick = onShowAll) else Modifier,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val titleStyle = MaterialTheme.typography.titleLarge
+                Text(
+                    text = displayTitle,
+                    style = titleStyle,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (onShowAll != null) {
+                    SectionChevron(
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = titleStyle.fontSize,
+                        contentDescription = stringResource(Res.string.show_all),
+                        modifier = Modifier.padding(start = 7.dp),
+                    )
+                }
+            }
             if (displaySubtitle.isNotBlank()) {
                 Text(
                     text = displaySubtitle,
@@ -1260,16 +1277,6 @@ internal fun SectionHeader(title: String, subtitle: String = "", onShowAll: (() 
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-        }
-        if (onShowAll != null) {
-            Text(
-                text = stringResource(Res.string.show_all),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .clickable(onClick = onShowAll)
-                    .padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
-            )
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.music.zenith.ui.screens
 
+import com.music.zenith.ui.components.SectionChevron
 import com.music.zenith.ui.theme.CoverPageTheme
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
@@ -3088,24 +3089,32 @@ private fun SectionHeading(
                 top = 10.dp,
                 bottom = 8.dp,
             ),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.Start,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineMedium,
-            color = palette.onBackground,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        if (onShowAll != null) {
+        // Where there is a page behind the section, a ">" follows the title and
+        // the title opens it, as in Apple Music.
+        Row(
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .then(if (onShowAll != null) Modifier.clickable(onClick = onShowAll) else Modifier),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val titleStyle = MaterialTheme.typography.headlineMedium
             Text(
-                text = stringResource(R.string.show_all),
-                style = MaterialTheme.typography.titleSmall,
-                color = palette.accent,
-                modifier = Modifier
-                    .clickable(onClick = onShowAll)
-                    .padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
+                text = title,
+                style = titleStyle,
+                color = palette.onBackground,
+                modifier = Modifier.weight(1f, fill = false),
             )
+            if (onShowAll != null) {
+                SectionChevron(
+                    color = palette.onBackgroundVariant,
+                    fontSize = titleStyle.fontSize,
+                    contentDescription = stringResource(R.string.show_all),
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
         }
     }
 }
