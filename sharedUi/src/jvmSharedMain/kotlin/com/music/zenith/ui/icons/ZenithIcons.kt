@@ -146,43 +146,78 @@ object ZenithIcons {
     }
 
     /**
-     * The volume bar's two speakers, in the same heavy round-capped weight as
-     * the rest of the family: a solid speaker with rounded corners, and sound
-     * waves stroked thicker than Material's. [VolumeDown] has one wave,
-     * [VolumeUp] two.
+     * The volume bar's two speakers, drawn after Apple Music's own: a solid speaker
+     * with rounded corners, then a filled half-disc for the first sound wave.
+     * [VolumeDown] stops there; [VolumeUp] adds a second wave, an arc, outside it.
+     *
+     * Traced from the reference at one pixel to [VOLUME_UNITS_PER_PX] of the 24-unit
+     * box, so the two glyphs keep the reference's proportions and each sits centred
+     * in its own box.
      */
-    val VolumeDown: ImageVector by lazy { volumeSpeaker(waves = 1) }
+    val VolumeDown: ImageVector by lazy { volumeSpeaker(outerWave = false) }
 
-    val VolumeUp: ImageVector by lazy { volumeSpeaker(waves = 2) }
+    val VolumeUp: ImageVector by lazy { volumeSpeaker(outerWave = true) }
 
-    private fun volumeSpeaker(waves: Int): ImageVector =
-        ImageVector.Builder(
-            name = if (waves == 1) "bc_volume_down" else "bc_volume_up",
+    private const val VOLUME_UNITS_PER_PX = 0.36f
+
+    private fun volumeSpeaker(outerWave: Boolean): ImageVector {
+        val scale = VOLUME_UNITS_PER_PX
+        // The glyph's width in the reference's pixels, from the speaker's left edge to the
+        // far side of the last wave: what it is centred on.
+        val glyphWidth = if (outerWave) 53.4f else 40.4f
+        val originX = 12f - glyphWidth * scale / 2f
+        fun x(px: Float) = originX + px * scale
+        // The speaker's vertical middle sits at 19 of its 38 pixels.
+        fun y(py: Float) = 12f + (py - 19f) * scale
+        return ImageVector.Builder(
+            name = if (outerWave) "bc_volume_up" else "bc_volume_down",
             defaultWidth = 24.dp, defaultHeight = 24.dp,
             viewportWidth = 24f, viewportHeight = 24f,
             autoMirror = true,
         ).apply {
-            path(
-                fill = stroke, stroke = stroke, strokeLineWidth = 1.6f,
-                strokeLineJoin = StrokeJoin.Round,
-            ) {
-                moveTo(3.5f, 9.5f)
-                lineTo(7f, 9.5f)
-                lineTo(11.5f, 5.5f)
-                lineTo(11.5f, 18.5f)
-                lineTo(7f, 14.5f)
-                lineTo(3.5f, 14.5f)
+            // The speaker: a short body, then a cone flaring to a rounded tip.
+            path(fill = stroke) {
+                moveTo(x(2.4f), y(10f))
+                lineTo(x(12.2f), y(10f))
+                lineTo(x(21.3f), y(0.8f))
+                quadTo(x(26.9f), y(-4.9f), x(26.9f), y(3.1f))
+                lineTo(x(26.9f), y(34.9f))
+                quadTo(x(26.9f), y(42.9f), x(21.3f), y(37.2f))
+                lineTo(x(12.2f), y(28f))
+                lineTo(x(2.4f), y(28f))
+                quadTo(x(0f), y(28f), x(0f), y(25.6f))
+                lineTo(x(0f), y(12.4f))
+                quadTo(x(0f), y(10f), x(2.4f), y(10f))
                 close()
             }
-            path(stroke = stroke, strokeLineWidth = 2.4f, strokeLineCap = StrokeCap.Round) {
-                moveTo(14.8f, 9.2f)
-                curveTo(16.6f, 10.6f, 16.6f, 13.4f, 14.8f, 14.8f)
-                if (waves > 1) {
-                    moveTo(17.2f, 6.6f)
-                    curveTo(20.6f, 9.2f, 20.6f, 14.8f, 17.2f, 17.4f)
+            // The first wave: a half-disc, flat side towards the speaker.
+            path(fill = stroke) {
+                moveTo(x(33f), y(7.5f))
+                curveTo(x(37.09f), y(7.5f), x(40.4f), y(12.65f), x(40.4f), y(19f))
+                curveTo(x(40.4f), y(25.35f), x(37.09f), y(30.5f), x(33f), y(30.5f))
+                close()
+            }
+            if (outerWave) {
+                // The second wave: a round-ended arc, 147 degrees of a circle centred at
+                // (25.3, 19.25), opening towards the speaker.
+                path(
+                    stroke = stroke, strokeLineWidth = 6.2f * scale,
+                    strokeLineCap = StrokeCap.Round,
+                ) {
+                    moveTo(x(32.3f), y(-4.75f))
+                    arcTo(
+                        horizontalEllipseRadius = 25f * scale,
+                        verticalEllipseRadius = 25f * scale,
+                        theta = 0f,
+                        isMoreThanHalf = false,
+                        isPositiveArc = true,
+                        x1 = x(32.3f),
+                        y1 = y(43.25f),
+                    )
                 }
             }
         }.build()
+    }
 
     /** Apple Music's "•••" at the end of a song row: three solid dots, side by side. */
     val MoreHoriz: ImageVector by lazy {
