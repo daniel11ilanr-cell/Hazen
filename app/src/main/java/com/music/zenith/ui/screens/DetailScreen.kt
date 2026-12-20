@@ -3081,7 +3081,7 @@ private fun CircleIconButton(
     contentDescription: String,
     onClick: () -> Unit,
     size: Dp,
-    haptic: Haptic = Haptic.None,
+    haptic: Haptic? = null,
     enabled: Boolean = true,
     iconScale: Float = 0.52f,
     tint: Color? = null,
@@ -3102,7 +3102,7 @@ private fun CircleIconButton(
                 CircleShape,
             )
             .clickable(enabled = enabled) {
-                haptics.play(haptic)
+                haptic?.let { haptics.play(it) }
                 onClick()
             },
         contentAlignment = Alignment.Center,
